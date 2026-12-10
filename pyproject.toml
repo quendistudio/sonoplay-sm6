@@ -42,9 +42,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/aquantumofdonuts/sonoplay"
-Repository = "https://github.com/aquantumofdonuts/sonoplay"
-Issues = "https://github.com/aquantumofdonuts/sonoplay/issues"
+Homepage = "https://github.com/quendistudio/sonoplay-sm6"
+Repository = "https://github.com/quendistudio/sonoplay-sm6"
+Issues = "https://github.com/quendistudio/sonoplay-sm6/issues"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

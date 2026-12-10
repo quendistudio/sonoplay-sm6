@@ -33,7 +33,11 @@ Plexamp -> SonoPlay -> DLNA/UPnP speaker
 
 ## Quick Start
 
+This fork lives at [quendistudio/sonoplay-sm6](https://github.com/quendistudio/sonoplay-sm6). Images and clones below are for **this** repository, not upstream SonoPlay.
+
 ### Docker (recommended)
+
+Published images: `ghcr.io/quendistudio/sonoplay-sm6` (tags match git tags such as `v1.2.1-sm6.183`).
 
 ```bash
 docker run -d \
@@ -41,15 +45,16 @@ docker run -d \
   --network host \
   --restart unless-stopped \
   -v /path/to/config:/config \
-  ghcr.io/aquantumofdonuts/sonoplay:latest
+  ghcr.io/quendistudio/sonoplay-sm6:v1.2.1-sm6.183
 ```
 
 ### Docker Compose
 
 ```bash
-git clone --branch stable https://github.com/aquantumofdonuts/sonoplay.git
-cd sonoplay
-docker compose up -d
+git clone https://github.com/quendistudio/sonoplay-sm6.git
+cd sonoplay-sm6
+# Adjust paths in docker-compose.yaml, then:
+docker compose up -d --build
 ```
 
 ### First Use
@@ -110,7 +115,9 @@ python scripts/check.py
 
 ## Contributing
 
-Issues and PRs are welcome. Do not commit personal deployment data: Plex tokens, private IPs/hostnames, real library titles or rating keys, or logs from `.temp/`. Use fictional fixtures under `tests/fixtures/` for examples.
+Issues and PRs are welcome **on this repository only** (`quendistudio/sonoplay-sm6`). Do not open PRs against `aquantumofdonuts/sonoplay`; this fork is independent (see `AGENTS.md`).
+
+Do not commit personal deployment data: Plex tokens, private IPs/hostnames, real library titles or rating keys, or logs from `.temp/`. Use fictional fixtures under `tests/fixtures/` for examples.
 
 ## Credits
 

@@ -6,6 +6,7 @@ PY = sys.executable
 PROD = ["plex", "dlna", "settings", "utils", "main.py"]
 
 STEPS = {
+    "github-boundary": [PY, "scripts/check_github_boundary.py"],
     "ruff": [PY, "-m", "ruff", "check", "."],
     "vulture": [PY, "-m", "vulture", *PROD, "--min-confidence", "80"],
     "privacy": [PY, "scripts/check_private_data.py"],
