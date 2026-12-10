@@ -1,20 +1,21 @@
 services:
-  sonoplay-sm6:
-    image: sonoplay-sm6:v1.2.1-sm6.latest
-    build:
-      context: /sonoplay # Change this to the path to your SonoPlay repository
-      dockerfile: Dockerfile
+  sonoplay:
+    image: ghcr.io/quendistudio/sonoplay-sm6:latest
+    build: .
     container_name: sonoplay
-    restart: unless-stopped
     network_mode: host
+    restart: unless-stopped
     ulimits:
       nofile:
         soft: 65536
         hard: 65536
     env_file:
-      - /sonoplay-config/.env # Change '/sonoplay-config' to your SonoPlay configuration path
+      - path: .env
+        required: false
     environment:
-      TZ: Europe/Paris
       CONFIG_PATH: /config
     volumes:
-      - /sonoplay-config/config:/config # Change '/sonoplay-config' to your SonoPlay configuration path
+      - sonoplay-config:/config
+
+volumes:
+  sonoplay-config:

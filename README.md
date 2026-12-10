@@ -50,11 +50,12 @@ docker run -d \
 
 ### Docker Compose
 
+Uses `ghcr.io/quendistudio/sonoplay-sm6:latest` by default. Add `--build` to build from the local Dockerfile instead of pulling.
+
 ```bash
 git clone https://github.com/quendistudio/sonoplay-sm6.git
 cd sonoplay-sm6
-# Adjust paths in docker-compose.yaml, then:
-docker compose up -d --build
+docker compose up -d
 ```
 
 ### First Use
