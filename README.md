@@ -37,7 +37,7 @@ This fork lives at [quendistudio/sonoplay-sm6](https://github.com/quendistudio/s
 
 ### Docker (recommended)
 
-Published images: `ghcr.io/quendistudio/sonoplay-sm6` (tags match git tags such as `v1.2.1-sm6.183`).
+Published images: `ghcr.io/quendistudio/sonoplay-sm6` (`:latest` tracks the newest release tag; version tags such as `v1.2.1-sm6.185` also work).
 
 ```bash
 docker run -d \
@@ -45,7 +45,7 @@ docker run -d \
   --network host \
   --restart unless-stopped \
   -v /path/to/config:/config \
-  ghcr.io/quendistudio/sonoplay-sm6:v1.2.1-sm6.183
+  ghcr.io/quendistudio/sonoplay-sm6:latest
 ```
 
 ### Docker Compose

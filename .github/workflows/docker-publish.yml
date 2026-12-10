@@ -35,7 +35,8 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ !contains(github.ref, '-') }}
+            # Always move :latest on SM6 tags (v1.2.1-sm6.N); hyphens would otherwise skip it.
+            type=raw,value=latest
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
