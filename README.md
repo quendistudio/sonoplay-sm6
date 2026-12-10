@@ -1,4 +1,4 @@
-# SonoPlay SM6
+﻿# SonoPlay SM6
 
 This is a fork of SonoPlay for Cambridge Audio Stream Magic 6. It supports the SM6's specific requirements regarding controls and playback management, particularly for features related to Reciva radio and remote control.
 
@@ -37,7 +37,7 @@ This fork lives at [quendistudio/sonoplay-sm6](https://github.com/quendistudio/s
 
 ### Docker (recommended)
 
-Published images: `ghcr.io/quendistudio/sonoplay-sm6` (`:latest` tracks the newest release tag; version tags such as `v1.2.1-sm6.185` also work).
+Published images: `ghcr.io/quendistudio/sonoplay-sm6` (`:latest` tracks the newest release tag; version tags such as `v1.2.1-sm6.184` also work).
 
 ```bash
 docker run -d \
