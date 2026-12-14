@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import re
+import threading
 import xml.sax.saxutils
 from pathlib import Path
 
@@ -41,6 +42,48 @@ _STREAM_PROBE_TIMEOUT = aiohttp.ClientTimeout(total=5.0)
 _FIRST_RES_URL = re.compile(r"<res[^>]*>(.*?)</res>", re.S)
 
 _resolver: UrlResolver | None = None
+
+
+class _LockedDict(dict):
+    def __init__(self, lock):
+        super().__init__()
+        self._lock = lock
+
+    def __setitem__(self, key, value):
+        with self._lock:
+            super().__setitem__(key, value)
+
+    def __getitem__(self, key):
+        with self._lock:
+            return super().__getitem__(key)
+
+    def __contains__(self, key):
+        with self._lock:
+            return super().__contains__(key)
+
+    def __iter__(self):
+        with self._lock:
+            return iter(list(super().keys()))
+
+    def get(self, key, default=None):
+        with self._lock:
+            return super().get(key, default)
+
+    def pop(self, key, *args):
+        with self._lock:
+            return super().pop(key, *args)
+
+    def items(self):
+        with self._lock:
+            return list(super().items())
+
+    def keys(self):
+        with self._lock:
+            return list(super().keys())
+
+    def update(self, *args, **kwargs):
+        with self._lock:
+            super().update(*args, **kwargs)
 
 
 async def _stream_url_alive(url: str) -> bool:
@@ -169,9 +212,10 @@ class UrlResolver:
         self._musique_id: str | None = settings.plex_dlna_musique_id
         self._music_folder_id: str | None = settings.plex_dlna_music_folder_id
         self._cache_path = cache_path
-        self._cache: dict[str, StreamCacheEntry] = {}
-        self._object_to_rating: dict[str, str] = {}
-        self._didl_cache: dict[str, str] = {}
+        self._cache_thread_lock = threading.RLock()
+        self._cache: dict[str, StreamCacheEntry] = _LockedDict(self._cache_thread_lock)
+        self._object_to_rating: dict[str, str] = _LockedDict(self._cache_thread_lock)
+        self._didl_cache: dict[str, str] = _LockedDict(self._cache_thread_lock)
         self._ids_lock = asyncio.Lock()
         self._cache_lock = asyncio.Lock()
         if cache_path and cache_path.exists():
@@ -188,7 +232,7 @@ class UrlResolver:
                                     self._object_to_rating[entry.object_id] = str(key)
                     didl = raw.get("didl")
                     if isinstance(didl, dict):
-                        self._didl_cache = dict(didl)
+                        self._didl_cache.update(didl)
             except (OSError, json.JSONDecodeError) as exc:
                 logger.warning("Could not load DLNA URL cache %s: %s", cache_path, exc)
 
@@ -716,7 +760,7 @@ class UrlResolver:
             return
         try:
             streams = {key: entry.to_json() for key, entry in self._cache.items()}
-            payload = {"streams": streams, "didl": self._didl_cache}
+            payload = {"streams": streams, "didl": dict(self._didl_cache.items())}
             atomic_write_json(self._cache_path, payload)
         except OSError as exc:
             logger.warning("Could not persist DLNA URL cache: %s", exc)

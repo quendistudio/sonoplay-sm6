@@ -12,7 +12,9 @@ from aiohttp import client_reqrep
 
 _ACTION_RE = re.compile(r"<Action>([^<]*)</Action>", re.IGNORECASE)
 _KEY_RE = re.compile(r"<Key>([^<]*)</Key>", re.IGNORECASE)
+_A_SHUFFLE_RE = re.compile(r"<aShuffle>([^<]*)</aShuffle>", re.IGNORECASE)
 _SOAP_ACTION_RE = re.compile(r"#([A-Za-z0-9_]+)\"?\s*$")
+_TRUE_FLAGS = {"1", "true", "True", "TRUE"}
 
 
 @dataclass
@@ -20,6 +22,7 @@ class SoapEvent:
     label: str
     action: str | None = None
     key: str | None = None
+    shuffle: bool | None = None
 
 
 class _HttpResponse:
@@ -44,6 +47,7 @@ class FakeSm6:
     journal: list[SoapEvent] = field(default_factory=list)
     playlist: list[str] = field(default_factory=list)
     transport: str = "STOPPED"
+    shuffle: bool = False
     power: str = "ON"
     audio_source: int = 10
     navigator_id: str = "nav-test"
@@ -139,6 +143,8 @@ class FakeSm6:
             )
         if label in {"RegisterNamedNavigator", "RegisterNavigator"}:
             return f"<RetNavigatorId>{self.navigator_id}</RetNavigatorId>"
+        if label == "Shuffle":
+            return f"<aShuffle>{'1' if self.shuffle else '0'}</aShuffle>"
         if label == "GetPowerState":
             return f"<RetPowerStateValue>{self.power}</RetPowerStateValue>"
         if label == "GetAudioSourceByNumber":
@@ -163,6 +169,7 @@ class FakeSm6:
             await self._apply_faults(label)
             action = None
             key = None
+            shuffle_flag = None
             if label == "QueueFolder":
                 match = _ACTION_RE.search(body)
                 action = match.group(1) if match else None
@@ -178,7 +185,14 @@ class FakeSm6:
                 self.power = "ON"
             elif label == "SetAudioSourceByNumber":
                 self.audio_source = 10
-            self.journal.append(SoapEvent(label=label, action=action, key=key))
+            elif label == "SetShuffle":
+                match = _A_SHUFFLE_RE.search(body or "")
+                raw = match.group(1).strip() if match else "0"
+                shuffle_flag = raw in _TRUE_FLAGS
+                self.shuffle = shuffle_flag
+            self.journal.append(
+                SoapEvent(label=label, action=action, key=key, shuffle=shuffle_flag)
+            )
             return _HttpResponse(self._response_xml(label))
 
         # aiohttp-style: post() returns async context manager

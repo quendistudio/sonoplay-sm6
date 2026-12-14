@@ -1,7 +1,9 @@
 """playMedia UX: launch, duplicate retry, second album."""
 from __future__ import annotations
 
+import asyncio
 import types
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -108,3 +110,83 @@ async def test_mid_album_start_keeps_plex_selection_on_sm6_track(sm6_adapter, mo
     await sm6_adapter._sm6_cache_track_rating_keys_from_playqueue()
     assert sm6_adapter._sm6_track_rating_keys[4] == tracks[4].ratingKey
     assert await queue.selected_offset() == 4
+
+
+@pytest.mark.asyncio
+async def test_play_media_sets_shuffle_off_when_adapter_shuffle_already_zero(
+    sm6_adapter,
+):
+    tracks = make_album_tracks(count=1)
+    queue = attach_queue(sm6_adapter, tracks=tracks, container_key="/playQueues/40")
+    queue.info.playQueueShuffled = 0
+    sm6_adapter.shuffle = 0
+    sm6_adapter._fake_sm6.shuffle = True
+
+    await sm6_adapter.play_media("/playQueues/40", key=tracks[0].key, offset=0)
+
+    shuffle_events = [e for e in sm6_adapter._fake_sm6.journal if e.label == "SetShuffle"]
+    assert shuffle_events
+    assert shuffle_events[0].shuffle is False
+    assert sm6_adapter._fake_sm6.shuffle is False
+
+
+def test_unresolved_polled_uri_is_not_replaced_by_session(sm6_adapter, monkeypatch):
+    sm6_adapter._sm6_session_uri = "http://session/old"
+    resolver = MagicMock()
+    resolver.rating_key_for_stream_url.return_value = None
+    monkeypatch.setattr("plex.url_resolver.get_url_resolver", lambda: resolver)
+
+    assert sm6_adapter._sm6_effective_track_uri("http://sm6/unknown") == "http://sm6/unknown"
+    assert sm6_adapter._sm6_effective_track_uri("") == "http://session/old"
+    assert sm6_adapter._sm6_effective_track_uri(None) == "http://session/old"
+
+
+async def _play_media_timeout_while_playing(sm6_adapter, monkeypatch, *, track_uri, resolved_key):
+    tracks = make_album_tracks(count=1, start_key=910001)
+    attach_queue(sm6_adapter, tracks=tracks, container_key="/playQueues/41")
+    resolver = MagicMock()
+    resolver.rating_key_for_stream_url.return_value = resolved_key
+    monkeypatch.setattr("plex.url_resolver.get_url_resolver", lambda: resolver)
+    sm6_adapter.dlna.GetPositionInfo = AsyncMock(
+        return_value=types.SimpleNamespace(TrackURI=track_uri)
+    )
+
+    async def boom(offset=0, paused=False):
+        sm6_adapter.state.update(state="PLAYING")
+        sm6_adapter.current_track_info = tracks[0]
+        raise asyncio.TimeoutError()
+
+    monkeypatch.setattr(sm6_adapter, "play_selected_queue_item", boom)
+    await sm6_adapter.play_media("/playQueues/41", key=tracks[0].key, offset=0)
+    return tracks
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resolved_key", [None, "999"])
+async def test_play_media_timeout_drops_session_when_track_uri_does_not_match(
+    sm6_adapter, monkeypatch, resolved_key
+):
+    tracks = await _play_media_timeout_while_playing(
+        sm6_adapter,
+        monkeypatch,
+        track_uri="http://sm6/other-track",
+        resolved_key=resolved_key,
+    )
+
+    assert sm6_adapter._sm6_sonoplay_owned_playback is False
+    assert sm6_adapter.current_track_info is tracks[0]
+
+
+@pytest.mark.asyncio
+async def test_play_media_timeout_keeps_session_when_track_uri_matches(
+    sm6_adapter, monkeypatch
+):
+    tracks = await _play_media_timeout_while_playing(
+        sm6_adapter,
+        monkeypatch,
+        track_uri="http://sm6/same-track",
+        resolved_key="910001",
+    )
+
+    assert sm6_adapter._sm6_sonoplay_owned_playback is True
+    assert str(sm6_adapter.current_track_info.ratingKey) == tracks[0].ratingKey

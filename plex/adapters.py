@@ -1919,15 +1919,11 @@ class PlexDlnaAdapter(object):
         self.state.check_all_next_loop = True
 
     def _sm6_effective_track_uri(self, polled_uri: str | None) -> str | None:
-        """Accept polled URI if it matches a known track (SM6 skip / auto-next)."""
         if not self._is_sm6_renderer():
             return polled_uri
         if not polled_uri:
             return self._sm6_session_uri
-        from plex.url_resolver import get_url_resolver
-        if get_url_resolver().rating_key_for_stream_url(polled_uri):
-            return polled_uri
-        return self._sm6_session_uri or polled_uri
+        return polled_uri
 
     async def _sm6_rating_key_for_uri(self, uri: str) -> str | None:
         from plex.sm6_sync import rating_key_for_polled_uri
@@ -2451,6 +2447,25 @@ class PlexDlnaAdapter(object):
             return uri or self._sm6_session_uri
         except Exception:
             return self._sm6_session_uri
+
+    async def _sm6_raw_track_uri_matches_current(self) -> bool:
+        expected = str(getattr(self.current_track_info, "ratingKey", "") or "")
+        if not expected:
+            return False
+        try:
+            async def _get():
+                return await self.dlna.GetPositionInfo()
+
+            position = await self._sm6_run_read(_get, label="GetPositionInfo")
+            raw_uri = extract_value(getattr(position, "TrackURI", None), "")
+        except Exception:
+            return False
+        if not raw_uri:
+            return False
+        from plex.url_resolver import get_url_resolver
+
+        resolved = get_url_resolver().rating_key_for_stream_url(raw_uri)
+        return bool(resolved) and str(resolved) == expected
 
     async def _sm6_fetch_track_for_rating_key(
         self,
@@ -3715,10 +3730,13 @@ class PlexDlnaAdapter(object):
 
         self.state.update(uri=None)
         self.queue = self.plex_lib.get_queue(container_key)
-        await self.queue.get_info()
+        queue_info = await self.queue.get_info()
         play_succeeded = False
         play_timeout = 20.0 if sm6_play else 90.0
         try:
+            if sm6_play:
+                plex_shuffle = int(getattr(queue_info, "playQueueShuffled", 0) or 0)
+                await self.set_shuffle(plex_shuffle)
             native_offset = await self.queue.selected_offset()
             native_track = await self.queue.selected_track()
             native_rk = str(getattr(native_track, "ratingKey", "") or "")
@@ -3825,12 +3843,19 @@ class PlexDlnaAdapter(object):
                     and self.state.state in _ACTIVE_TRANSPORT_STATES
                     and self.current_track_info is not None
                 ):
-                    logger.warning(
-                        "%s play_media timed out but SM6 is playing — keeping Plex session",
-                        self.dlna.name,
-                    )
-                    play_succeeded = True
-                    self._sm6_mark_playback_owned()
+                    if await self._sm6_raw_track_uri_matches_current():
+                        logger.warning(
+                            "%s play_media timed out but SM6 is playing — keeping Plex session",
+                            self.dlna.name,
+                        )
+                        play_succeeded = True
+                        self._sm6_mark_playback_owned()
+                    else:
+                        logger.warning(
+                            "%s play_media timed out but SM6 TrackURI does not match "
+                            "current track — dropping Plex session",
+                            self.dlna.name,
+                        )
                 if not play_succeeded:
                     self._sm6_abort_plex_play_takeover()
 

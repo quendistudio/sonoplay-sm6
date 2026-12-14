@@ -53,6 +53,7 @@ class FakePlayQueue:
             playQueueSelectedItemOffset=selected,
             playQueueTotalCount=len(self.tracks),
             playQueueVersion=1,
+            playQueueShuffled=0,
         )
         self.get_info = AsyncMock(side_effect=self._get_info)
         self.select_track_key = AsyncMock(side_effect=self._select_track_key)
