@@ -6,6 +6,8 @@ logger = logging.getLogger(__name__)
 
 from datetime import datetime, timedelta, timezone
 
+from dotmap import DotMap
+
 from dlna import devices, get_device_by_uuid, list_virtual_devices
 from plex.adapters import adapter_by_device
 from settings import settings
@@ -209,7 +211,9 @@ class SubscribeManager(object):
             return TIMELINE_STOPPED
         state['itemType'] = 'music'
         # Filter out None values before building XML
-        filtered_state = {k: v for k, v in state.items() if v is not None}
+        filtered_state = {
+            k: v for k, v in state.items() if v is not None and not isinstance(v, DotMap)
+        }
         # Escape XML special characters in string values
         escaped_state = {k: html_escape(str(v)) if isinstance(v, str) else v for k, v in filtered_state.items()}
         xml = TIMELINE_PLAYING.format(parameters=" ".join([f'{k}="{v}"' for k, v in escaped_state.items()]),

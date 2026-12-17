@@ -63,6 +63,20 @@ from plex.play_queue import PlayQueue
 from settings import settings
 from utils import convert_volume, extract_value, g, parse_timedelta, pms_header
 
+
+def scrub_pms_timeline_params(params: dict) -> dict:
+    """PMS timeline query values. Drop DotMap: str(DotMap()) is the literal 'DotMap()' and PMS returns 400."""
+    cleaned = {}
+    for key, value in params.items():
+        if isinstance(value, DotMap):
+            continue
+        if value is not None and not isinstance(value, (str, int, float, bool)):
+            cleaned[key] = str(value)
+        else:
+            cleaned[key] = value
+    return cleaned
+
+
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from dlna.virtual.devices import VirtualDlnaDevice
 
@@ -5545,11 +5559,7 @@ class PlexDlnaAdapter(object):
                 not_wanted_keys.append(k)
         for k in not_wanted_keys:
             del d[k]
-        for k, v in list(d.items()):
-            if isinstance(v, DotMap):
-                d[k] = str(v)
-            elif v is not None and not isinstance(v, (str, int, float, bool)):
-                d[k] = str(v)
+        d = scrub_pms_timeline_params(d)
         d['X-Plex-Token'] = self.plex_lib.token
         return d
 

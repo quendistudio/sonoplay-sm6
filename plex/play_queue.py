@@ -732,7 +732,8 @@ class PlayQueue(object):
     async def get_track_info(self):
         track = await self.selected_track()
         info = {
-            'duration': track.duration,
+            # Missing keys on a DotMap must not become duration=DotMap().
+            'duration': None if isinstance(track.duration, DotMap) else track.duration,
             'key': track.key,
             'ratingKey': track.ratingKey,
             'containerKey': f"/playQueues/{self.info.playQueueID}",

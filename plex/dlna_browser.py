@@ -357,6 +357,14 @@ async def find_albums(
                 len(items),
             )
             return items
+        except LookupError as exc:
+            # Empty artist containers are normal on Plex DLNA; By Album still has "Artist - Album (year)".
+            logger.debug(
+                "Plex DLNA artist browse path missed for %r / %r: %s",
+                artist,
+                album_title,
+                exc,
+            )
         except Exception as exc:
             logger.warning(
                 "Plex DLNA artist browse path failed for %r / %r: %s",

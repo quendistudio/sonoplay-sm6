@@ -124,10 +124,20 @@ _MP3_RES_PROTOCOL = (
 )
 
 
-def _format_didl_duration(duration_ms: int | None) -> str | None:
-    if duration_ms is None or duration_ms <= 0:
+def _positive_duration_ms(duration_ms) -> int | None:
+    # DotMap vivifies a missing duration; comparing it with <= raises TypeError.
+    if isinstance(duration_ms, bool) or not isinstance(duration_ms, int):
         return None
-    total_seconds, remainder_ms = divmod(int(duration_ms), 1000)
+    if duration_ms <= 0:
+        return None
+    return duration_ms
+
+
+def _format_didl_duration(duration_ms: int | None) -> str | None:
+    duration_ms = _positive_duration_ms(duration_ms)
+    if duration_ms is None:
+        return None
+    total_seconds, remainder_ms = divmod(duration_ms, 1000)
     hours, rem = divmod(total_seconds, 3600)
     minutes, seconds = divmod(rem, 60)
     return f"{hours}:{minutes:02d}:{seconds:02d}.{remainder_ms:03d}"
@@ -135,7 +145,8 @@ def _format_didl_duration(duration_ms: int | None) -> str | None:
 
 def _estimated_mp3_size_bytes(duration_ms: int | None, cbr_kbps: int) -> int | None:
     """CBR MP3 byte size from Plex duration (matches ffmpeg -b:a output closely)."""
-    if duration_ms is None or duration_ms <= 0 or cbr_kbps <= 0:
+    duration_ms = _positive_duration_ms(duration_ms)
+    if duration_ms is None or cbr_kbps <= 0:
         return None
     return int(duration_ms * cbr_kbps / 8)
 
