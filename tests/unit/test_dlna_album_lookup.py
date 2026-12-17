@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 from aiohttp import ClientResponseError, RequestInfo
 from multidict import CIMultiDict, CIMultiDictProxy
@@ -138,6 +140,35 @@ async def test_same_title_albums_fall_through_to_album_holding_track():
         track_title="Buddy Holly",
     )
     assert [i.object_id for i in items] == ["b1", "b2"]
+
+
+@pytest.mark.asyncio
+async def test_empty_artist_folder_resolves_prefixed_album_without_warning(caplog):
+    artist = "Example Artist"
+    tree = {
+        "musique": [
+            DlnaItem("all-artists", "All Artists", True),
+            DlnaItem("by-album", "By Album", True),
+        ],
+        "all-artists": [DlnaItem("artist", artist, True)],
+        "artist": [],
+        "by-album": [
+            DlnaItem(
+                "album-1",
+                f"{artist} - Example Album (2002)",
+                True,
+            )
+        ],
+    }
+    with caplog.at_level(logging.WARNING, logger="plex.dlna_browser"):
+        item = await find_album(
+            _TreeBrowser(tree),
+            "musique",
+            "Example Album",
+            artist=artist,
+        )
+    assert item.object_id == "album-1"
+    assert "artist browse path failed" not in caplog.text
 
 
 @pytest.mark.asyncio
