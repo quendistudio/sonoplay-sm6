@@ -77,6 +77,13 @@ def scrub_pms_timeline_params(params: dict) -> dict:
     return cleaned
 
 
+def timeline_poll_hold_seconds(*, playing: bool) -> float:
+    """Max wait for a wait=1 timeline poll. Playing answers on the push cadence."""
+    if playing:
+        return float(settings.sm6_play_timeline_push_interval_seconds)
+    return float(settings.plex_notify_interval) * 10
+
+
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from dlna.virtual.devices import VirtualDlnaDevice
 
@@ -484,8 +491,6 @@ class DlnaState(object):
         self._elapsed_anchor_ms: int | None = None
         self._elapsed_anchor_mono: float | None = None
         self._elapsed_assume_active: bool = True
-        # One-shot RelTime phase bias (sm6_position_offset_ms); reset on arm/disarm.
-        self._elapsed_offset_applied: bool = False
         self.start_looping()
 
     def start_looping(self):
@@ -618,13 +623,11 @@ class DlnaState(object):
             else settings.sm6_position_post_http_jitter_seconds
         )
         self._elapsed_assume_active = True
-        self._elapsed_offset_applied = False
         self._elapsed_anchor_ms = self._elapsed
         self._elapsed_anchor_mono = time.monotonic() + delay
 
     def _disarm_elapsed_assume_impl(self) -> None:
         self._elapsed_assume_active = False
-        self._elapsed_offset_applied = False
         self._reset_elapsed_anchor()
 
     def disarm_elapsed_assume(self) -> None:
@@ -657,33 +660,17 @@ class DlnaState(object):
         self._elapsed_anchor_mono = time.monotonic()
 
     def _resync_elapsed_from_sm6(self, soap_elapsed_ms: int) -> None:
-        """Realign using RelTime as a 1s floor band; keep phase inside the band.
+        """Store RelTime only while the Plex clock is stopped.
 
-        RelTime is whole seconds: true position is in [soap, soap+1000). Gate on raw
-        live; on the first in-band resync after arm, apply sm6_position_offset_ms once
-        to the anchor (phase bias), then keep raw live on later in-band polls.
+        While armed, timeline time is the anchor plus wall time. A whole-second
+        RelTime must not rewind or pin that clock. Seek, track change, and pause
+        arm or disarm the clock themselves.
         """
+        if self._elapsed_assume_active:
+            return
         soap = int(soap_elapsed_ms)
-        # ponytail: RelTime granularity is a device fact, not a tunable.
-        band_ms = 1000
-        live = self.live_elapsed_ms()
-        if soap <= live < soap + band_ms:
-            if not self._elapsed_offset_applied:
-                self._sync_elapsed_anchor(live + int(settings.sm6_position_offset_ms))
-                self._elapsed_offset_applied = True
-            else:
-                self._sync_elapsed_anchor(live)
-            return
-        if live < soap:
-            if soap != self._elapsed:
-                self.elapsed = soap
-            self._sync_elapsed_anchor(soap)
-            return
-        # Ahead of the next RelTime second — pull back to the top of the band.
-        target = soap + band_ms - 1
-        if target != self._elapsed:
-            self.elapsed = target
-        self._sync_elapsed_anchor(target)
+        if soap != self._elapsed:
+            self.elapsed = soap
 
     def _computed_elapsed_from_anchor(self) -> int | None:
         if self._elapsed_anchor_ms is None or self._elapsed_anchor_mono is None:
@@ -998,7 +985,7 @@ class DlnaState(object):
                     self._disarm_elapsed_assume_impl()
 
         if sm6_renderer and self._elapsed_assume_active:
-            # RelTime realigns the anchor; extrapolation keeps ticking between polls.
+            # Armed clock keeps ticking. RelTime does not move the anchor.
             self._refresh_assumed_elapsed()
 
         if volume_plex is not None:

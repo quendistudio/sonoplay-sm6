@@ -53,7 +53,7 @@ from dlna import (
 )
 from dlna.dlna_device import DlnaDevice
 from plex import pin_login
-from plex.adapters import adapter_by_device
+from plex.adapters import adapter_by_device, timeline_poll_hold_seconds
 from plex.gdm import PlexGDM
 from plex.subscribe import TIMELINE_DISCONNECTED, sub_man
 from settings import settings
@@ -1133,17 +1133,30 @@ async def timeline_poll(request: Request,
         if detached:
             msg = TIMELINE_DISCONNECTED.format(command_id=commandID)
             return await build_response(msg, device=device, headers=timeline_poll_headers(device))
+        playing = bool(getattr(getattr(adapter, "state", None), "_elapsed_assume_active", False))
         if adapter._is_sm6_renderer() and not await adapter._sm6_should_skip_volume_poll():
             now = time.monotonic()
             last = getattr(adapter, "_sm6_volume_timeline_refresh_at", 0.0)
             if now - last >= 8.0:
                 adapter._sm6_volume_timeline_refresh_at = now
-                await adapter._sm6_refresh_volume_from_device()
+                refresh = adapter._sm6_refresh_volume_from_device()
+                if playing:
+                    asyncio.create_task(refresh)
+                else:
+                    await refresh
         if wait == 1 and hasattr(adapter, "_sm6_sync_timeline_for_poll"):
-            await adapter._sm6_sync_timeline_for_poll()
+            sync = adapter._sm6_sync_timeline_for_poll()
+            if playing:
+                asyncio.create_task(sync)
+            else:
+                await sync
         if wait == 1:
-            await adapter.wait_for_event(settings.plex_notify_interval * 10, interesting_fields=[
-                'state', 'volume', 'muted', 'current_uri', 'elapsed_jump', 'shuffle', 'repeat'])
+            await adapter.wait_for_event(
+                timeline_poll_hold_seconds(playing=playing),
+                interesting_fields=[
+                    'state', 'volume', 'muted', 'current_uri', 'elapsed_jump', 'shuffle', 'repeat',
+                ],
+            )
         msg = await sub_man.msg_for_device(device)
         while msg is None:
             logger.debug(f"Waiting for message: {target_uuid}")
